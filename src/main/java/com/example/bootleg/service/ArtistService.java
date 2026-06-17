@@ -25,7 +25,7 @@ import java.util.List;
 public class ArtistService {
 
     @Value("${setlist.api.key}")
-    private String apiKey; // 🎫 Presa dalle variabili d'ambiente
+    private String apiKey; //  Presa dalle variabili d'ambiente
 
     private final ArtistRepository artistRepository;
     private final ConcertRepository concertRepository;
@@ -168,12 +168,12 @@ public class ArtistService {
             }
         }
 
-        // 🌟 PAGINAZIONE ARCHITETTURALE DIRETTAMENTE SU POSTGRES
+        //  PAGINAZIONE ARCHITETTURALE DIRETTAMENTE SU POSTGRES
         // Spring conta le pagine partendo da 0, quindi convertiamo la pagina del frontend (page - 1)
         Pageable pageable = PageRequest.of(page - 1, 20, Sort.by("date").descending());
         Page<Concert> dbPage;
 
-        // Lasciamo che sia Postgres a fare il lavoro pesante di filtraggio (LIMIT / OFFSET)
+        // Lasciamo che sia Postgres a fare il lavoro di filtraggio (LIMIT / OFFSET)
         if (cityFilter != null && !cityFilter.isBlank()) {
             dbPage = concertRepository.findByArtistIdAndCityContainingIgnoreCase(artistId, cityFilter.trim(), pageable);
         } else {
