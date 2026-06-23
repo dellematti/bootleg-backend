@@ -54,7 +54,9 @@ Questa documentazione descrive le API implementate nel backend `bootleg` per il 
   ```json
   {
     "username": "user",
-    "authorities": [ ... ]
+    "authorities": [
+    "ROLE_USER"
+    ]
   }
   ```
 
