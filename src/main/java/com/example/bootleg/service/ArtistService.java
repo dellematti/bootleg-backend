@@ -10,27 +10,30 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.server.ResponseStatusException;
+import com.example.bootleg.exception.NotFoundException;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 public class ArtistService {
 
     @Value("${setlist.api.key}")
-    private String apiKey; //  Presa dalle variabili d'ambiente
+    private String apiKey;
 
     private final ArtistRepository artistRepository;
     private final ConcertRepository concertRepository;
-    private final RestClient restClient;        // Client per Deezer
-    private final RestClient setlistRestClient; // Client per Setlist.fm
+    private final RestClient restClient;
+    private final RestClient setlistRestClient;
 
     public ArtistService(ArtistRepository artistRepository,
                          RestClient.Builder restClientBuilder,
@@ -38,12 +41,10 @@ public class ArtistService {
         this.artistRepository = artistRepository;
         this.concertRepository = concertRepository;
 
-        // Inizializzazione Client Deezer
         this.restClient = restClientBuilder
                 .baseUrl("https://api.deezer.com")
                 .build();
 
-        // Inizializzazione Client Setlist.fm
         this.setlistRestClient = RestClient.builder()
                 .baseUrl("https://api.setlist.fm/rest/1.0")
                 .defaultHeader("Accept", "application/json")
@@ -71,7 +72,7 @@ public class ArtistService {
     @Transactional(readOnly = true)
     public Artist getArtistById(Long id) {
         return artistRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Artista non trovato"));
+                .orElseThrow(() -> new NotFoundException("Artista non trovato"));
     }
 
     @Transactional
@@ -84,7 +85,7 @@ public class ArtistService {
     @Transactional
     public Artist updateArtist(Long id, ArtistCreateRequestDto dto) {
         Artist artist = artistRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Artista non trovato"));
+                .orElseThrow(() -> new NotFoundException("Artista non trovato"));
 
         artist.setName(dto.getName());
         return artistRepository.save(artist);
@@ -93,14 +94,13 @@ public class ArtistService {
     @Transactional
     public void deleteArtist(Long id) {
         if (!artistRepository.existsById(id)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Artista non trovato");
+            throw new NotFoundException("Artista non trovato");
         }
         artistRepository.deleteById(id);
     }
 
     @Transactional
     public ArtistPageResponseDto getArtistPageData(Long artistId, int page, String cityFilter) {
-        // 1. Trova o crea l'artista da Deezer
         Artist artist = artistRepository.findById(artistId)
                 .orElseGet(() -> {
                     ArtistDto deezerArtist = this.restClient.get()
@@ -109,7 +109,7 @@ public class ArtistService {
                             .body(ArtistDto.class);
 
                     if (deezerArtist == null) {
-                        throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Artista non trovato su Deezer");
+                        throw new NotFoundException("Artista non trovato su Deezer");
                     }
 
                     Artist newArtist = new Artist();
@@ -119,19 +119,28 @@ public class ArtistService {
                     return artistRepository.save(newArtist);
                 });
 
-        // Recuperiamo lo storico locale per il controllo anti-duplicati durante l'ingestione dell'API
         List<Concert> existingLocalConcerts = concertRepository.findByArtistIdOrderByDateDesc(artistId);
+        Set<String> existingSetlistIds = existingLocalConcerts.stream()
+                .map(Concert::getSetlistId)
+                .filter(Objects::nonNull)
+                .map(String::trim)
+                .collect(Collectors.toSet());
+        Set<String> existingDateVenueKeys = existingLocalConcerts.stream()
+                .map(c -> c.getDate() + "::" + c.getVenue().trim().toLowerCase())
+                .collect(Collectors.toSet());
 
-        // 2. Interroghiamo Setlist.fm applicando i filtri di pagina e città remoti
+        // FIX ANCORAGGIO URL: Sfruttiamo uriBuilder per l'auto-encoding sicuro dei parametri
         try {
-            String uri = "/search/setlists?artistName=" + artist.getName() + "&p=" + page;
-
-            if (cityFilter != null && !cityFilter.isBlank()) {
-                uri += "&cityName=" + cityFilter.trim();
-            }
-
             SetlistResponseDto response = this.setlistRestClient.get()
-                    .uri(uri)
+                    .uri(uriBuilder -> {
+                        var builder = uriBuilder.path("/search/setlists")
+                                .queryParam("artistName", artist.getName())
+                                .queryParam("p", page);
+                        if (cityFilter != null && !cityFilter.isBlank()) {
+                            builder.queryParam("cityName", cityFilter.trim());
+                        }
+                        return builder.build();
+                    })
                     .header("x-api-key", this.apiKey)
                     .retrieve()
                     .body(SetlistResponseDto.class);
@@ -142,48 +151,69 @@ public class ArtistService {
                 for (SetlistResponseDto.SetlistDto setlistDto : response.setlist()) {
                     LocalDate eventDate = LocalDate.parse(setlistDto.eventDate(), formatter);
                     String venueName = setlistDto.venue().name();
+                    String normalizedVenue = venueName == null ? "" : venueName.trim().toLowerCase();
+                    String setlistId = setlistDto.id();
+                    String normalizedSetlistId = setlistId == null ? null : setlistId.trim();
+                    String dateVenueKey = eventDate + "::" + normalizedVenue;
 
-                    // Verifica duplicato in memoria per non intasare il database
-                    boolean exists = existingLocalConcerts.stream()
-                            .anyMatch(c -> c.getDate().equals(eventDate) && c.getVenue().equalsIgnoreCase(venueName));
+                    boolean exists = false;
+                    if (normalizedSetlistId != null && !normalizedSetlistId.isBlank()) {
+                        exists = existingSetlistIds.contains(normalizedSetlistId);
+                    }
+                    if (!exists) {
+                        exists = existingDateVenueKeys.contains(dateVenueKey);
+                    }
 
                     if (!exists) {
                         Concert newConcert = new Concert();
+                        newConcert.setSetlistId(normalizedSetlistId);
                         newConcert.setDate(eventDate);
                         newConcert.setVenue(venueName);
                         newConcert.setCity(setlistDto.venue().city().name() + " (" + setlistDto.venue().city().country().code() + ")");
-                        newConcert.setName(venueName); // Pulito dal "Live @", usiamo il nome del locale
+                        newConcert.setName(venueName);
                         newConcert.setArtist(artist);
 
                         concertRepository.save(newConcert);
+                        if (normalizedSetlistId != null && !normalizedSetlistId.isBlank()) {
+                            existingSetlistIds.add(normalizedSetlistId);
+                        }
+                        existingDateVenueKeys.add(dateVenueKey);
                     }
                 }
             }
         } catch (Exception e) {
             System.err.println("Nota: Setlist.fm non ha restituito dati. Uso fallback locale: " + e.getMessage());
 
-            // Se siamo a pagina 1, non abbiamo filtri e il DB è vuoto, generiamo i dati dimostrativi nel DB
             if (page == 1 && (cityFilter == null || cityFilter.isBlank()) && existingLocalConcerts.isEmpty()) {
                 generateFallbackConcerts(artist);
             }
         }
 
-        //  PAGINAZIONE ARCHITETTURALE DIRETTAMENTE SU POSTGRES
-        // Spring conta le pagine partendo da 0, quindi convertiamo la pagina del frontend (page - 1)
         Pageable pageable = PageRequest.of(page - 1, 20, Sort.by("date").descending());
         Page<Concert> dbPage;
 
-        // Lasciamo che sia Postgres a fare il lavoro di filtraggio (LIMIT / OFFSET)
         if (cityFilter != null && !cityFilter.isBlank()) {
             dbPage = concertRepository.findByArtistIdAndCityContainingIgnoreCase(artistId, cityFilter.trim(), pageable);
         } else {
             dbPage = concertRepository.findByArtistId(artistId, pageable);
         }
 
-        // Estraiamo la lista dei soli 20 concerti della pagina corrente
-        List<Concert> finalConcerts = dbPage.getContent();
+        List<Concert> finalConcerts = dbPage.getContent().stream()
+                .collect(Collectors.collectingAndThen(
+                        Collectors.toMap(
+                                c -> {
+                                    if (c.getSetlistId() != null && !c.getSetlistId().isBlank()) {
+                                        return c.getSetlistId().trim();
+                                    }
+                                    return c.getDate() + "::" + c.getVenue().trim().toLowerCase();
+                                },
+                                c -> c,
+                                (first, second) -> first,
+                                LinkedHashMap::new
+                        ),
+                        m -> new ArrayList<>(m.values())
+                ));
 
-        // 3. Mappatura finale nel DTO per Angular
         List<ArtistPageResponseDto.ConcertDto> concertDtos = finalConcerts.stream()
                 .map(c -> new ArtistPageResponseDto.ConcertDto(
                         c.getId(),
@@ -191,6 +221,7 @@ public class ArtistService {
                         c.getDate(),
                         c.getVenue(),
                         c.getCity(),
+                        c.getSetlistId(),
                         c.getTicketUrl(),
                         c.getImageUrl()
                 ))
@@ -199,7 +230,6 @@ public class ArtistService {
         return new ArtistPageResponseDto(artist.getId(), artist.getName(), artist.getImageUrl(), concertDtos);
     }
 
-    // Genera dati reali fasulli se la connessione esterna fallisce (Salvati nel DB per essere paginati correttamente)
     private List<Concert> generateFallbackConcerts(Artist artist) {
         List<Concert> fallbacks = new ArrayList<>();
 

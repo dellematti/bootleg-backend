@@ -1,7 +1,5 @@
 package com.example.bootleg.controller;
 
-
-
 import com.example.bootleg.dto.ArtistCreateRequestDto;
 import com.example.bootleg.dto.ArtistDto;
 import com.example.bootleg.dto.ArtistPageResponseDto;
@@ -20,28 +18,19 @@ import java.util.List;
 @CrossOrigin(origins = "http://localhost:4200")
 public class ArtistController {
 
-
     private final ArtistService artistService;
 
     public ArtistController(ArtistService artistService) {
         this.artistService = artistService;
     }
 
-
     // POST
-
-
     @PostMapping
-    public ArtistSummaryDto create(
-            @Valid @RequestBody ArtistCreateRequestDto dto
-    ) {
+    public ArtistSummaryDto create(@Valid @RequestBody ArtistCreateRequestDto dto) {
         return toDto(artistService.createArtist(dto));
     }
 
-    // GET
-
-    // restituisce tutti gli artisti
-
+    // GET ALL
     @GetMapping
     public List<ArtistSummaryDto> getAll() {
         return artistService.getAllArtists()
@@ -50,77 +39,28 @@ public class ArtistController {
                 .toList();
     }
 
-
-    // GET PER LA RICERCA ARTISTI SU DEEZER
-
+    // GET RICERCA DEEZER
     @GetMapping("/search")
     public ResponseEntity<List<ArtistDto>> search(@RequestParam String q) {
         return ResponseEntity.ok(artistService.searchArtists(q));
     }
 
-
-    // restituisce un artista in base all id ricevuto
-
+    // GET BY ID
     @GetMapping("/{id}")
     public ArtistSummaryDto getById(@PathVariable Long id) {
         return toDto(artistService.getArtistById(id));
     }
 
-
+    // GET PAGINA COMPLETA CON CONCERTI (L'endpoint che cercavi!)
     @GetMapping("/{id}/page")
     public ResponseEntity<ArtistPageResponseDto> getArtistPage(
             @PathVariable Long id,
-            @RequestParam(defaultValue = "1") int page,                //  Default pagina 1
-            @RequestParam(required = false) String city                 //  Città opzionale
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(required = false) String city
     ) {
         ArtistPageResponseDto data = artistService.getArtistPageData(id, page, city);
         return ResponseEntity.ok(data);
     }
-
-
-/*
-    // restituisce le canzoni di un certo artista
-    @GetMapping("/{id}")
-    public List<Song> getSongByArtistId(@PathVariable Long id) {
-        return artistRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("canzoni non trovate"));
-    }
-*/
-
-
-
-    // DELETE
-
-
-
-    /*
-    // DELETE
-
-    @DeleteMapping("/{id}")
-    public void delete(@PathVariable Long id) {
-        artistRepository.deleteById(id);
-    }
-
-
-
-
-    // UPDATE
-
-    @PutMapping("/{id}")
-    public Artist update(
-            @PathVariable Long id,
-            @RequestBody Artist updated
-    ) {
-        Artist c = artistRepository.findById(id).orElseThrow();
-        c.setName(updated.getName());
-        return artistRepository.save(c);
-    }
-
-
-     */
-
-
-
 
     // UPDATE
     @PutMapping("/{id}")
@@ -132,17 +72,11 @@ public class ArtistController {
     }
 
     // DELETE
-    // TODO : SE CANCELLO L'ARTISTA, SI DEVONO CANCELLARE ANCHE LE CANZONI
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) {
         artistService.deleteArtist(id);
     }
-
-
-
-
-
 
     private ArtistSummaryDto toDto(Artist artist) {
         ArtistSummaryDto dto = new ArtistSummaryDto();
@@ -150,7 +84,4 @@ public class ArtistController {
         dto.setName(artist.getName());
         return dto;
     }
-
-
 }
-

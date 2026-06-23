@@ -1,28 +1,38 @@
 package com.example.bootleg.service;
 
 import com.example.bootleg.dto.EventDto;
+import com.example.bootleg.exception.NotFoundException;
+import com.example.bootleg.model.Concert;
+import com.example.bootleg.repository.ConcertRepository;
 import com.fasterxml.jackson.databind.JsonNode;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
+
 import java.util.ArrayList;
 import java.util.List;
-import org.springframework.beans.factory.annotation.Value;
-
 
 @Service
 public class ConcertService {
 
     private final RestClient restClient;
+    private final ConcertRepository concertRepository; // 🌟 Iniezione del repository locale
 
     @Value("${ticketmaster.api.key}")
     private String apiKey;
 
-    public ConcertService() {
+    // Aggiornato il costruttore: Spring inietterà automaticamente il repository
+    public ConcertService(ConcertRepository concertRepository) {
+        this.concertRepository = concertRepository;
         this.restClient = RestClient.builder()
                 .baseUrl("https://app.ticketmaster.com/discovery/v2")
                 .build();
     }
 
+    /**
+     * 🏠 METODO PER LA HOMEPAGE (Invariato)
+     * Continua a chiamare l'API esterna di Ticketmaster esattamente come prima.
+     */
     public List<EventDto> getUpcomingItalianConcerts() {
         try {
             JsonNode root = this.restClient.get()
@@ -32,7 +42,6 @@ public class ConcertService {
 
             List<EventDto> events = new ArrayList<>();
 
-            // Ticketmaster racchiude gli eventi dentro _embedded.events
             if (root != null && root.has("_embedded") && root.get("_embedded").has("events")) {
                 JsonNode jsonEvents = root.get("_embedded").get("events");
 
@@ -41,11 +50,8 @@ public class ConcertService {
                     String name = node.path("name").asText();
                     String date = node.path("dates").path("start").path("localDate").asText();
                     String ticketUrl = node.path("url").asText();
-
-                    // Prendiamo la prima immagine disponibile
                     String imageUrl = node.path("images").path(0).path("url").asText();
 
-                    // Estraiamo città e location (venue)
                     JsonNode venueNode = node.path("_embedded").path("venues").path(0);
                     String venue = venueNode.path("name").asText();
                     String city = venueNode.path("city").path("name").asText();
@@ -59,5 +65,14 @@ public class ConcertService {
             System.out.println("[ERRORE TICKETMASTER]: " + e.getMessage());
             return List.of();
         }
+    }
+
+    /**
+     * 🔍 METODO PER IL DETTAGLIO CONCERTO (Nuovo)
+     * Recupera i dati anagrafici del concerto cliccato dall'utente usando il DB locale.
+     */
+    public Concert getConcertById(Long id) {
+        return concertRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException("Concerto con ID " + id + " non trovato nel database locale"));
     }
 }

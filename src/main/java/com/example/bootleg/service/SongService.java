@@ -7,10 +7,10 @@ import com.example.bootleg.model.Song;
 import com.example.bootleg.repository.AlbumRepository;
 import com.example.bootleg.repository.ArtistRepository;
 import com.example.bootleg.repository.SongRepository;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
+import com.example.bootleg.exception.BadRequestException;
+import com.example.bootleg.exception.NotFoundException;
 
 import java.util.HashSet;
 import java.util.List;
@@ -43,12 +43,7 @@ public class SongService {
     @Transactional(readOnly = true)
     public Song getSongById(Long id) {
         return songRepository.findById(id)
-                .orElseThrow(() ->
-                        new ResponseStatusException(
-                                HttpStatus.NOT_FOUND,
-                                "Canzone non trovata"
-                        )
-                );
+                .orElseThrow(() -> new NotFoundException("Canzone non trovata"));
     }
 
 
@@ -64,10 +59,7 @@ public class SongService {
     public List<Song> getSongsByAlbum(Long albumId) {
 
         if (!albumRepository.existsById(albumId)) {
-            throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "Album non trovato"
-            );
+                        throw new NotFoundException("Album non trovato");
         }
         return songRepository.findByAlbumIdOrderByTrackNumberAsc(albumId);
     }
@@ -78,10 +70,7 @@ public class SongService {
     @Transactional
     public void deleteSong(Long id) {
         if (!songRepository.existsById(id)) {
-            throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "Canzone non trovata"
-            );
+                        throw new NotFoundException("Canzone non trovata");
         }
         songRepository.deleteById(id);
     }
@@ -104,12 +93,7 @@ public class SongService {
         );
 
         Album album = albumRepository.findById(dto.getAlbumId())
-                .orElseThrow(() ->
-                        new ResponseStatusException(
-                                HttpStatus.BAD_REQUEST,
-                                "Album non trovato"
-                        )
-                );
+                .orElseThrow(() -> new BadRequestException("Album non trovato"));
 
 
         if (artists.size() != dto.getArtistIds().size()) {
@@ -137,12 +121,7 @@ public class SongService {
 
         // recupero la song esistente
         Song song = songRepository.findById(id)
-                .orElseThrow(() ->
-                        new ResponseStatusException(
-                                HttpStatus.NOT_FOUND,
-                                "Canzone non trovata"
-                        )
-                );
+                .orElseThrow(() -> new NotFoundException("Canzone non trovata"));
 
         // aggiorno i campi semplici
         song.setTitle(dto.getTitle());
@@ -153,23 +132,15 @@ public class SongService {
                 artistRepository.findAllById(dto.getArtistIds())
         );
 
-        if (artists.size() != dto.getArtistIds().size()) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Uno o più artisti non esistono"
-            );
-        }
+                if (artists.size() != dto.getArtistIds().size()) {
+                        throw new BadRequestException("Uno o più artisti non esistono");
+                }
 
         song.setArtists(artists);
 
 
         Album album = albumRepository.findById(dto.getAlbumId())
-                .orElseThrow(() ->
-                        new ResponseStatusException(
-                                HttpStatus.BAD_REQUEST,
-                                "Album non trovato"
-                        )
-                );
+                .orElseThrow(() -> new BadRequestException("Album non trovato"));
 
         song.setAlbum(album);
         song.setTrackNumber(dto.getTrackNumber());

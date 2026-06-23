@@ -8,12 +8,14 @@ import com.example.bootleg.repository.UserRepository;
 import com.example.bootleg.security.JwtService;
 import com.example.bootleg.security.LoginAttemptService;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpStatus;
+import com.example.bootleg.exception.ConflictException;
+import com.example.bootleg.exception.TooManyRequestsException;
+import com.example.bootleg.exception.UnauthorizedException;
+import com.example.bootleg.exception.NotFoundException;
 import org.springframework.http.ResponseCookie;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @Transactional
@@ -71,13 +73,13 @@ public class AuthService {
 
     public String refreshAccessToken(String refreshToken) {
         if (jwtService.isTokenExpired(refreshToken)) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Refresh token scaduto");
+            throw new UnauthorizedException("Refresh token scaduto");
         }
 
         String username = jwtService.extractUsername(refreshToken);
 
         AppUser user = userRepository.findByUsername(username)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+                .orElseThrow(() -> new UnauthorizedException("Utente non trovato"));
 
         return jwtService.generateAccessToken(user);
     }
@@ -88,27 +90,18 @@ public class AuthService {
         String key = buildRateLimitKey(request.getUsername(), ip);
 
         if (loginAttemptService.isBlocked(key)) {
-            throw new ResponseStatusException(
-                    HttpStatus.TOO_MANY_REQUESTS,
-                    "Troppi tentativi. Riprova dopo."
-            );
+            throw new TooManyRequestsException("Troppi tentativi. Riprova dopo.");
         }
 
         AppUser user = userRepository.findByUsername(request.getUsername())
-                .orElseThrow(() -> {
-                    loginAttemptService.loginFailed(key);
-                    return new ResponseStatusException(
-                            HttpStatus.UNAUTHORIZED,
-                            "Credenziali errate"
-                    );
-                });
+            .orElseThrow(() -> {
+                loginAttemptService.loginFailed(key);
+                return new UnauthorizedException("Credenziali errate");
+            });
 
         if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
             loginAttemptService.loginFailed(key);
-            throw new ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED,
-                    "Credenziali errate"
-            );
+            throw new UnauthorizedException("Credenziali errate");
         }
 
         loginAttemptService.loginSucceeded(key);
@@ -119,7 +112,7 @@ public class AuthService {
 
     public void register(RegisterRequestDto request) {
         if (userRepository.findByUsername(request.getUsername()).isPresent()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "User già esistente");
+            throw new ConflictException("User già esistente");
         }
 
         AppUser user = new AppUser();

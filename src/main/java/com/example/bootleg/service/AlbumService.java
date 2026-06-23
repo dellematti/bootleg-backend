@@ -6,10 +6,10 @@ import com.example.bootleg.model.Album;
 import com.example.bootleg.model.Artist;
 import com.example.bootleg.repository.AlbumRepository;
 import com.example.bootleg.repository.ArtistRepository;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
+import com.example.bootleg.exception.BadRequestException;
+import com.example.bootleg.exception.NotFoundException;
 
 import java.util.HashSet;
 import java.util.List;
@@ -38,12 +38,7 @@ public class AlbumService {
     @Transactional(readOnly = true)
     public Album getAlbumById(Long id) {
         return albumRepository.findById(id)
-                .orElseThrow(() ->
-                        new ResponseStatusException(
-                                HttpStatus.NOT_FOUND,
-                                "Album non trovato"
-                        )
-                );
+                .orElseThrow(() -> new NotFoundException("Album non trovato"));
     }
 
     @Transactional(readOnly = true)
@@ -78,10 +73,7 @@ public class AlbumService {
     @Transactional
     public void deleteAlbum(Long id) {
         if (!albumRepository.existsById(id)) {
-            throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "Album non trovato"
-            );
+                        throw new NotFoundException("Album non trovato");
         }
         albumRepository.deleteById(id);
     }
@@ -127,12 +119,7 @@ public class AlbumService {
 
         // recupero l album esistente
         Album album = albumRepository.findById(id)
-                .orElseThrow(() ->
-                        new ResponseStatusException(
-                                HttpStatus.NOT_FOUND,
-                                "Album non trovato"
-                        )
-                );
+                .orElseThrow(() -> new NotFoundException("Album non trovato"));
 
         // aggiorno i campi semplici
         album.setName(dto.getName());
@@ -145,12 +132,9 @@ public class AlbumService {
                 artistRepository.findAllById(dto.getArtistIds())
         );
 
-        if (artists.size() != dto.getArtistIds().size()) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Uno o più artisti non esistono"
-            );
-        }
+                if (artists.size() != dto.getArtistIds().size()) {
+                        throw new BadRequestException("Uno o più artisti non esistono");
+                }
 
         album.setArtists(artists);
 

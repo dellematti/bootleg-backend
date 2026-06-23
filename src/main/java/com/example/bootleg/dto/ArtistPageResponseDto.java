@@ -15,6 +15,7 @@ public record ArtistPageResponseDto(
             LocalDate date,
             String venue,
             String city,
+            String setlistId,
             String ticketUrl,
             String imageUrl
     ) {}

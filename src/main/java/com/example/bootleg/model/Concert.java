@@ -24,6 +24,9 @@ public class Concert {
     @Column(nullable = false)
     private String city;
 
+    @Column(unique = true)
+    private String setlistId;
+
     private String ticketUrl; // Opzionale, per i concerti futuri
     private String imageUrl;  // Opzionale, la locandina del tour
 
@@ -42,6 +45,8 @@ public class Concert {
     public void setVenue(String venue) { this.venue = venue; }
     public String getCity() { return city; }
     public void setCity(String city) { this.city = city; }
+    public String getSetlistId() { return setlistId; }
+    public void setSetlistId(String setlistId) { this.setlistId = setlistId; }
     public String getTicketUrl() { return ticketUrl; }
     public void setTicketUrl(String ticketUrl) { this.ticketUrl = ticketUrl; }
     public String getImageUrl() { return imageUrl; }
