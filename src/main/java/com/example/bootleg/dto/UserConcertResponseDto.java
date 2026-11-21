@@ -15,6 +15,7 @@ public record UserConcertResponseDto(
         boolean attended,
         Integer rating,
         String review,
+        String artistName,
         LocalDateTime reviewedAt
 ) {
 }

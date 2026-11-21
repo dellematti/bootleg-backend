@@ -106,6 +106,15 @@ public class UserConcertService {
 
     private UserConcertResponseDto toDto(UserConcert uc) {
         Concert c = uc.getConcert();
+
+        // Recuperiamo il nome dell'artista in modo sicuro
+        String nomeArtista = (c.getArtist() != null) ? c.getArtist().getName() : "Artista Sconosciuto";
+
+        // Per l'immagine: se il concerto non ha una locandina (è null), usiamo la foto dell'artista.
+        // (Se la classe Artist non ha getImageUrl(), sostituisci la riga sotto con: c.getImageUrl())
+        String urlImmagine = (c.getImageUrl() != null) ? c.getImageUrl() :
+                (c.getArtist() != null ? c.getArtist().getImageUrl() : null);
+
         return new UserConcertResponseDto(
                 uc.getId(),
                 c.getId(),
@@ -113,12 +122,14 @@ public class UserConcertService {
                 c.getDate(),
                 c.getVenue(),
                 c.getCity(),
-                c.getImageUrl(),
+                urlImmagine,      // 🖼️ Ora passa la foto reale (Concerto o Artista)
                 c.getTicketUrl(),
                 uc.isAttended(),
                 uc.getRating(),
                 uc.getReview(),
+                nomeArtista,      // 🎤 Ora passa il nome reale dell'artista
                 uc.getReviewedAt()
         );
     }
+
 }
